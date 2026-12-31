@@ -11,6 +11,7 @@ import { plain, show } from "@/engine/money";
 import type { Ask } from "@/engine/price";
 import { taxText } from "@/engine/ticket";
 import { asOf, type ChangeRow, type NoteRow, open, type Priced, priceOf, ready, stale, today, waiting } from "@/product/book";
+import { askOwner, canDelete } from "@/product/finished";
 import { dates as span, isClosed } from "@/product/moves";
 import { letter, type NoteBody } from "@/product/notes";
 import { counted, nameOfDay } from "@/product/say";
@@ -39,7 +40,7 @@ export default async function Page({ params }: PageProps<"/app/c/[id]">) {
         <dl><div><dt>Way out</dt><dd>{pretty(t.out)}{t.flown && <small> flown</small>}</dd></div><div><dt>Return</dt><dd>{t.back ? pretty(t.back) : "One way"}</dd></div><div><dt>Issued</dt><dd>{pretty(t.issued)}</dd></div>
           {t.groups.map((g, i) => <div key={i} className="paid"><dt>{counted(g.kind, g.count)}, each</dt><dd>{show(g.fare, t.currency)}<small> and {taxText(g.taxes, t.currency) || "no taxes"}</small></dd></div>)}{t.noShow && <div><dt>No-show</dt><dd>Yes</dd></div>}</dl>
         <details className="more"><summary>{shut ? "Details" : "Correct the ticket or the details"}</summary><div className="stack">{live && <TicketForm id={row.id} ticket={t} />}<AboutForm id={row.id} about={{ family: row.family, phone: row.phone, lang: row.lang, route: row.route, ticket_number: row.ticket_number, agency_fee: plain(row.agency_fee, t.currency) }} currency={t.currency} memo={row.memo} />
-          <div className="danger"><Do path={path} method="DELETE" confirm={`Delete the change for ${row.family}, with its notes?`} then="/app">Delete this change</Do></div></div></details>
+          {canDelete(ws, row) ? <div className="danger"><Do path={path} method="DELETE" confirm={`Delete change ${row.number} for ${row.family}, with ${notes.length ? `its ${notes.length} saved ${notes.length === 1 ? "note" : "notes"}` : "its fare rules and prices"}?`} then="/app">Delete this change</Do></div> : <p className="quiet">The new ticket was issued. {askOwner(ws, "delete this change")}</p>}</div></details>
       </section>
 
       {asks.size > 0 && live && <section aria-labelledby="asks" className="asks"><h2 id="asks">The rule doesn&apos;t say. You decide.</h2><p>Ask the consolidator if you are not sure. Your name goes on the note with the answer.</p><ul>{[...asks.values()].map((a) => <Question key={a.ask.key} path={path} ask={a.ask} cur={t.currency} />)}</ul></section>}

@@ -1,4 +1,5 @@
 import { type ChangeRow, type NoteRow, title } from "@/product/book";
+import { assertCanDelete } from "@/product/finished";
 import { Move } from "@/product/input";
 import { make } from "@/product/moves";
 import { saveNote } from "@/product/notes";
@@ -22,6 +23,7 @@ export const PATCH = api(async ({ ws, params, body }) => {
 });
 export const DELETE = api(({ ws, params }) => {
   const row = ws.data.get<ChangeRow>("change", params.id, "That change");
+  assertCanDelete(ws, row, `The new ticket for ${row.family} was issued, so its notes are kept for the airline.`, "delete this change");
   stopShare(ws, "change", row.id);
   ws.data.remove("change", row.id);
   ws.record("change.deleted", title(row));
