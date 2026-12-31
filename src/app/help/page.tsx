@@ -34,6 +34,7 @@ export default function Page() {
             <h3>They picked the wrong date</h3><p>Press &quot;Go one step back&quot; on the change and make a new quote.</p></section>
           <section id="memo"><h2>Debit memos</h2>
             <h3>Can I fix a saved note?</h3><p>No. Save a new version. The old one stays, so the airline can see what you knew on the day.</p>
+            <h3>Why can&apos;t I delete this change?</h3><p>The new ticket was issued, and an airline can ask about it much later. So only an owner can delete the change and its notes, also after a step back. The Workspace page shows who the owners are. An owner can make a second person an owner there, for days away.</p>
             <h3>How long do I have to answer?</h3><p>It depends on the airline and on how you report your sales. Look at the memo and the airline&apos;s own policy. We show how many days it has been open.</p>
             <p>Something else? <Link href="/contact">Write to us</Link>.</p></section>
         </div></div></section>

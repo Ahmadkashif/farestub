@@ -14,7 +14,7 @@ export type Answer = { value: string; by: string; at: string };
 export type After = { reissued?: { on: string; ticket: string; by: string }; memo?: { on: string; number: string; amount: number; why: string }; dispute?: { on: string; by: string }; end?: { on: string; how: "won" | "paid"; amount: number } };
 export type ChangeRow = {
   id: string; workspace_id: string; created_at: string; updated_at: string; number: number; family: string; phone: string; lang: Lang; route: string; ticket_number: string;
-  ticket: string; agency_fee: number; rules: string; options: string; answers: string; memo: string; quote: string | null; chosen: string | null; chosen_at: string | null; status: Status; after: string;
+  ticket: string; agency_fee: number; rules: string; options: string; answers: string; memo: string; quote: string | null; chosen: string | null; chosen_at: string | null; status: Status; after: string; finished_at: string | null;
 };
 export type NoteRow = { id: string; created_at: string; change_id: string; change_number: number; version: number; option_id: string; body: string; by_name: string };
 export type Change = { row: ChangeRow; ticket: Ticket; rules: TicketRule[]; options: NewDate[]; answers: Record<string, Answer>; quote: Quote | null; after: After };
