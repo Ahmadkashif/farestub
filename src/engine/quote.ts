@@ -6,7 +6,7 @@ export type Lang = keyof typeof langs;
 export const htmlLang: Record<Lang, string> = { en: "en", es: "es", fr: "fr", pt: "pt", tl: "fil" };
 /** What the family was told, exactly as it was sent. */
 export type Offer = { id: string; out: Day; back: Day | null; total: number; credit: number };
-export type Quote = { currency: string; people: number; route: string; offers: Offer[]; not: { out: Day; back: Day | null }[]; until: Day; by: string; at: string; lang: Lang };
+export type Quote = { currency: string; people: number; route: string; offers: Offer[]; not: { out: Day; back: Day | null }[]; until: Day; by: string; at: string; /** The day it was made. Quotes from before this was kept have none. */ on?: Day; lang: Lang };
 type Words = Record<Lang, string>;
 export const words = {
   title: { en: "New dates for your ticket", es: "Nuevas fechas para su boleto", fr: "Nouvelles dates pour votre billet", pt: "Novas datas para a sua passagem", tl: "Mga bagong petsa para sa ticket ninyo" },

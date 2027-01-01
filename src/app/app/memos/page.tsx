@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { daysBetween, pretty } from "@/engine/days";
 import { show } from "@/engine/money";
-import { type ChangeRow, open, today, waiting } from "@/product/book";
+import { type ChangeRow, open, waiting } from "@/product/book";
 import { pageWorkspace } from "@/server/page";
+import { today } from "@/server/zone";
 
 export const metadata: Metadata = { title: "Debit memos" };
 export default async function Page() {
-  const ws = await pageWorkspace(), on = today();
+  const ws = await pageWorkspace(), on = today(ws);
   const cs = ws.data.list<ChangeRow>("change", { order: "number", desc: true, limit: 5000 }).map(open).filter((c) => c.after.memo).sort((a, b) => a.after.memo!.on.localeCompare(b.after.memo!.on)), live = cs.filter((c) => !c.after.end), done = cs.filter((c) => c.after.end);
   const sum = new Map<string, number>(); for (const c of live) sum.set(c.ticket.currency, (sum.get(c.ticket.currency) ?? 0) + c.after.memo!.amount);
   return (

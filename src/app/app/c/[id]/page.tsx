@@ -10,13 +10,14 @@ import { addDays, pretty, weekday } from "@/engine/days";
 import { plain, show } from "@/engine/money";
 import type { Ask } from "@/engine/price";
 import { taxText } from "@/engine/ticket";
-import { asOf, type ChangeRow, type NoteRow, open, type Priced, priceOf, ready, stale, today, waiting } from "@/product/book";
+import { asOf, type ChangeRow, type NoteRow, open, type Priced, priceOf, ready, stale, waiting } from "@/product/book";
 import { askOwner, canDelete } from "@/product/finished";
 import { dates as span, isClosed } from "@/product/moves";
 import { letter, type NoteBody } from "@/product/notes";
 import { counted, nameOfDay } from "@/product/say";
 import { pageWorkspace } from "@/server/page";
 import { getShare } from "@/server/share";
+import { dayOf, today } from "@/server/zone";
 
 export async function generateMetadata({ params }: PageProps<"/app/c/[id]">): Promise<Metadata> {
   const ws = await pageWorkspace(), row = ws.data.find<ChangeRow>("change", (await params).id);
@@ -25,11 +26,11 @@ export async function generateMetadata({ params }: PageProps<"/app/c/[id]">): Pr
 export default async function Page({ params }: PageProps<"/app/c/[id]">) {
   const ws = await pageWorkspace(), row = ws.data.find<ChangeRow>("change", (await params).id);
   if (!row) notFound();
-  const c = open(row), t = c.ticket, on = today(), path = `/api/changes/${row.id}`, me = ws.userName, shut = isClosed(row.status), live = !shut;
+  const c = open(row), t = c.ticket, on = today(ws), path = `/api/changes/${row.id}`, me = ws.userName, shut = isClosed(row.status), live = !shut;
   const priced = c.options.map((o) => priceOf(c, o, asOf(c))), good = priced.filter(ready), old = stale(c), notes = ws.data.list<NoteRow>("note", { where: { change_id: row.id }, order: "version", desc: true });
   const asks = new Map<string, { ask: Ask; for: string[] }>(); for (const p of priced) for (const a of p.asks) if (a.choices.length || a.number) { const x = asks.get(a.key) ?? { ask: a, for: [] }; x.for.push(pretty(p.option.back ?? p.option.out)); asks.set(a.key, x); }
   const covers = { both: t.back ? "Both flights" : "The flight", out: "The way out", back: "The return" }, note = notes[0] && (JSON.parse(notes[0].body) as NoteBody), chosen = c.options.find((o) => o.id === row.chosen);
-  const answered = Object.entries(c.answers);
+  const dated = <R extends { at: string }>(r: R): R => ({ ...r, at: r.at && dayOf(ws, r.at) }), answered = Object.entries(c.answers);
   return (
     <>
       <div className="change-head">
@@ -47,14 +48,14 @@ export default async function Page({ params }: PageProps<"/app/c/[id]">) {
 
       <section aria-labelledby="rule"><h2 id="rule">Fare rule</h2>
         {!c.rules.length && <p>Paste the rule of the fare on this ticket. Farestub shows what it read beside the exact words, and you confirm it.</p>}
-        {c.rules.map((r) => <div key={r.id}><RuleCard path={path} rule={r} locked={shut} covers={covers[r.way]} me={me} drop /></div>)}
+        {c.rules.map((r) => <div key={r.id}><RuleCard path={path} rule={dated(r)} locked={shut} covers={covers[r.way]} me={me} drop /></div>)}
         {live && (c.rules.length ? c.rules.length < 4 && <details className="more"><summary>Another fare on the same ticket? Paste its rule too</summary><PasteRule path={path} move={{ do: "rule-add" }} oneWay={!t.back} /></details> : <PasteRule path={path} move={{ do: "rule-add" }} oneWay={!t.back} />)}
       </section>
 
       <section aria-labelledby="dates"><h2 id="dates">New dates</h2>
         {priced.length > 0 && <ul className="coupons">{priced.map((p) => <Coupon key={p.option.id} p={p} cur={t.currency} was={t} chosen={row.chosen === p.option.id} path={live ? path : ""}>
           {live && <DateTools path={path} ticket={t} date={p.option} me={me} open={p.asks.some((a) => a.key === "own-rules")}>{ready(p) && <SaveNote id={row.id} option={p.option.id}>Save a note of this price</SaveNote>}</DateTools>}
-          {p.option.rule && <RuleCard path={path} rule={p.option.rule} locked={shut} covers="The new fare" me={me} />}</Coupon>)}</ul>}
+          {p.option.rule && <RuleCard path={path} rule={dated(p.option.rule)} locked={shut} covers="The new fare" me={me} />}</Coupon>)}</ul>}
         {live && <AddDate key={c.options.length} path={path} ticket={t} first={!c.options.length} />}
         {answered.length > 0 && <details className="more"><summary>Your answers</summary><ul className="plainlist">{answered.map(([k, a]) => <li key={k}><span>{k.startsWith("rate-") ? `Exchange rate for ${k.slice(5)}: ${a.value}` : k.startsWith("tax-") ? `Tax ${k.slice(4)}: given back` : k.endsWith("-fee") ? `${k.startsWith("child") ? "Child" : "Infant"} pays ${a.value}% of the fee` : `${label(k)}: ${say[a.value] ?? a.value}`} <small>{a.by}, {pretty(a.at.slice(0, 10))}</small></span>{live && <Act path={path} body={{ do: "answer", key: k, value: "" }}>Ask again</Act>}</li>)}</ul></details>}
       </section>

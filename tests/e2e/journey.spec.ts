@@ -6,7 +6,8 @@ import { checkPage as check, lastMail, linkIn, newEmail, openMenu, password, sig
 
 /** Next.js swaps the title element while a page refreshes, so wait for the title to be back. */
 const checkPage = async (page: Page) => { await expect(page).toHaveTitle(/Farestub/); await check(page); };
-const today = new Date().toISOString().slice(0, 10), day = (n: number) => addDays(today, n);
+/** The day where the browser is, because the workspace takes its zone from there. */
+const today = new Intl.DateTimeFormat("en-CA").format(new Date()), day = (n: number) => addDays(today, n);
 const gds = (d: string) => `${d.slice(8)}${months[+d.slice(5, 7) - 1].toUpperCase()}${d.slice(2, 4)}`;
 const system = `MINIMUM STAY
   TRAVEL FROM LAST STOPOVER MUST COMMENCE NO EARLIER THAN 7 DAYS
@@ -196,6 +197,7 @@ test("from sign-up to an answered debit memo, then invite, reset, export and del
   await theirs.getByRole("button", { name: "Create account and join" }).click();
   await expect(theirs.locator(".stubs li")).toHaveCount(1);
   await theirs.goto("/app/settings");
+  await expect(theirs.getByText("An owner can change it.")).toBeVisible(); await expect(theirs.getByRole("combobox", { name: "Time zone" })).toHaveCount(0);
   await expect(theirs.getByRole("button", { name: "Delete workspace" })).toHaveCount(0);
   await other.close();
 
@@ -216,6 +218,10 @@ test("from sign-up to an answered debit memo, then invite, reset, export and del
   await page.goto("/app/history");
   await checkPage(page);
   await page.goto("/app/settings");
+  // The zone came from the browser when the workspace was made.
+  const zone = page.getByRole("combobox", { name: "Time zone" }); await expect(zone).toHaveValue(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+  await zone.selectOption("America/Los_Angeles"); await page.getByRole("button", { name: "Save time zone" }).click(); await expect(page.getByText("Saved.")).toBeVisible();
+  await page.reload(); await expect(zone).toHaveValue("America/Los_Angeles");
   expect((await fetched(page, "Download everything")).name).toMatch(/\.zip$/);
   await page.getByRole("button", { name: "Delete workspace" }).click();
   await page.getByRole("button", { name: "Yes, delete workspace" }).click();

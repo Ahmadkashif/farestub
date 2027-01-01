@@ -5,7 +5,8 @@ import type { Ticket } from "../engine/price.ts";
 import type { Quote } from "../engine/quote.ts";
 import { type Condition, readRules, type Say } from "../engine/read.ts";
 import { Oops } from "../server/errors.ts";
-import { type Answer, type Change, type ChangeRow, type NewDate, open, openPoints, people, priceOf, ready, ruleFrom, type RuleText, type Status, title, today } from "./book.ts";
+import { dayOf } from "../server/zone.ts";
+import { type Answer, type Change, type ChangeRow, type NewDate, open, openPoints, people, priceOf, ready, ruleFrom, type RuleText, type Status, title } from "./book.ts";
 import type { Move } from "./input.ts";
 import { saying } from "./say.ts";
 
@@ -19,7 +20,7 @@ const j = JSON.stringify;
 
 /** Works out what one move changes. Throws a sentence the agent can act on when it isn't possible. */
 export function make(row: ChangeRow, m: Move, by: string, now = new Date()): Done {
-  const c = open(row), at = now.toISOString(), day = at.slice(0, 10), { rules, options, answers } = c;
+  const c = open(row), at = now.toISOString(), day = dayOf({ id: row.workspace_id }, now), { rules, options, answers } = c;
   if (closed.includes(row.status) && !["reissued", "memo", "disputed", "won", "paid", "reopen", "about"].includes(m.do)) throw new Oops(409, row.status === "dropped" ? "This change was put away. Open it again first." : "The new ticket is out, so this record stays as it is. Step back first if that was a mistake.", "closed");
   // Answers belong to the words they were given for. Exchange rates and tax decisions stay.
   const keep = () => j(Object.fromEntries(Object.entries(answers).filter(([k]) => /^(rate|tax)-/.test(k))));
@@ -110,10 +111,10 @@ export function make(row: ChangeRow, m: Move, by: string, now = new Date()): Don
       const ps = options.map((o) => priceOf(c, o, day)), pick = ps.filter((p) => m.ids.includes(p.option.id)), bad = pick.find((p) => !ready(p));
       if (!pick.length) throw new Oops(400, "Pick at least one date.");
       if (bad) throw new Oops(409, bad.state === "stop" ? `${dates(bad.option)} is not allowed: ${bad.stops[0].why}` : bad.state === "ask" ? `${dates(bad.option)} still has a question to answer.` : "Read the fare rule to the end and confirm it first.", "not_ready");
-      const quote: Quote = { currency: c.ticket.currency, people: people(c.ticket), route: row.route, lang: row.lang, until: m.until, by, at, offers: pick.map((p) => ({ id: p.option.id, out: p.option.out, back: p.option.back, total: p.total, credit: p.back })), not: ps.filter((p) => p.state === "stop").map((p) => ({ out: p.option.out, back: p.option.back })) };
-      return { set: { quote: j(quote), status: "quoted", chosen: null, chosen_at: null }, what: "quoted", subject: quote.offers.map((o) => `${pretty(o.back ?? o.out)}: ${show(o.total, quote.currency)}`).join(", ") };
+      const quote: Quote = { currency: c.ticket.currency, people: people(c.ticket), route: row.route, lang: row.lang, until: m.until, by, at, on: day, offers: pick.map((p) => ({ id: p.option.id, out: p.option.out, back: p.option.back, total: p.total, credit: p.back })), not: ps.filter((p) => p.state === "stop").map((p) => ({ out: p.option.out, back: p.option.back })) };
+      return { set: { quote: j(quote), status: "quoted", chosen: null, chosen_at: null, chosen_on: null }, what: "quoted", subject: quote.offers.map((o) => `${pretty(o.back ?? o.out)}: ${show(o.total, quote.currency)}`).join(", ") };
     }
-    case "chosen": { const o = date(m.id); if (!ready(priceOf(c, o, day))) throw new Oops(409, "That date has no confirmed price yet.", "not_ready"); return { set: { chosen: o.id, chosen_at: at, status: step("chosen", ["open", "quoted", "chosen"], "The new ticket is already out.") }, what: "chosen", subject: dates(o) }; }
+    case "chosen": { const o = date(m.id); if (!ready(priceOf(c, o, day))) throw new Oops(409, "That date has no confirmed price yet.", "not_ready"); return { set: { chosen: o.id, chosen_at: at, chosen_on: day, status: step("chosen", ["open", "quoted", "chosen"], "The new ticket is already out.") }, what: "chosen", subject: dates(o) }; }
     case "reissued": {
       step("reissued", ["chosen"], "Mark the date the family chose first.");
       if (!row.chosen || row.chosen === "call") throw new Oops(409, "The family asked for a call. Mark the date they chose first.", "order");
@@ -127,7 +128,7 @@ export function make(row: ChangeRow, m: Move, by: string, now = new Date()): Don
     case "dropped": return { set: { status: "dropped" }, what: "dropped" };
     case "reopen": {
       if (row.status === "dropped") return { set: { status: row.chosen ? "chosen" : row.quote ? "quoted" : "open" }, what: "reopened" };
-      if (row.status === "chosen") return { set: { status: row.quote ? "quoted" : "open", chosen: null, chosen_at: null }, what: "reopened" };
+      if (row.status === "chosen") return { set: { status: row.quote ? "quoted" : "open", chosen: null, chosen_at: null, chosen_on: null }, what: "reopened" };
       const to = before[row.status]; if (!to) throw new Oops(409, "There is no step to go back.");
       const a = { ...c.after }; if (row.status === "won" || row.status === "paid") { delete a.end; if (a.dispute) return { set: { status: "disputed", after: j(a) }, what: "reopened" }; } else delete a[row.status === "disputed" ? "dispute" : row.status as "reissued" | "memo"];
       return { set: { status: to, after: j(a) }, what: "reopened" };
@@ -137,4 +138,4 @@ export function make(row: ChangeRow, m: Move, by: string, now = new Date()): Don
 export const dates = (o: { out: string; back: string | null }) => (o.back ? `${pretty(o.out)} to ${pretty(o.back)}` : pretty(o.out));
 const line = (c: Say) => { const s = saying(c); return `${s.name}: ${s.text}`; };
 const tell = (t: Ticket) => `${dates(t)}, ${show(t.groups.reduce((n, g) => n + g.count * g.fare, 0), t.currency)}`;
-export { title, today };
+export { title };

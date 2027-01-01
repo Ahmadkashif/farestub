@@ -2,7 +2,8 @@ import { addDays } from "@/engine/days";
 import type { ChangeRow } from "@/product/book";
 import type { Person } from "./helpers";
 
-export const day = (n: number) => addDays(new Date().toISOString().slice(0, 10), n);
+/** A workspace that a test makes has no time zone yet, so its day is the one in New York. */
+export const day = (n: number) => addDays(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()), n);
 export const rule = `MINIMUM STAY
   TRAVEL FROM LAST STOPOVER MUST COMMENCE NO EARLIER THAN 7
   DAYS AFTER DEPARTURE FROM FARE ORIGIN.
