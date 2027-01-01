@@ -7,6 +7,8 @@ const day = (ms: number): Day => new Date(ms).toISOString().slice(0, 10);
 export const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && day(at(d)) === d;
 export const addDays = (d: Day, n: number) => day(at(d) + n * DAY);
 export const daysBetween = (a: Day, b: Day) => Math.round((at(b) - at(a)) / DAY);
+/** How old something is. After a move to a zone further west a saved day can be tomorrow, and it then counts as today. */
+export const daysOld = (d: Day, today: Day) => Math.max(0, daysBetween(d, today));
 export const weekday = (d: Day) => new Date(at(d)).getUTCDay();
 /** 31 January plus one month is the last day of February. */
 export function addMonths(d: Day, n: number): Day {

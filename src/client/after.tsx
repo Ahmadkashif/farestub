@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { addDays } from "@/engine/days";
 import { langs, htmlLang, type Lang, message, type Quote } from "@/engine/quote";
 import { toMinor } from "@/engine/money";
 import { Field, Form } from "./form";
@@ -35,16 +36,18 @@ export function SaveNote({ id, option, children }: { id: string; option: string;
   const router = useRouter(), [say, setSay] = useState(""), [url, setUrl] = useState("");
   return <span className="act"><button type="button" onClick={async () => { setSay(""); try { setUrl((await send<{ url: string }>(`/api/changes/${id}/notes`, { option })).url); router.refresh(); } catch (e) { setSay((e as Error).message); } }}>{children}</button>{url && <a href={url} target="_blank" rel="noreferrer">Open the note</a>}<span role="alert">{say}</span></span>;
 }
+/** The earliest day to choose. After a move to a zone further west the step before can be tomorrow, and today is then taken. */
+const first = (from: string, today: string) => (from === addDays(today, 1) ? today : from);
 export function Reissued({ path, today, from }: { path: string; today: string; from: string }) {
   const router = useRouter();
-  return <Form button="The new ticket is out" action={async (v) => { await send(path, { do: "reissued", on: v.on, ticket: v.ticket }, "PATCH"); router.refresh(); }}><div className="grid2"><Field label="Issued on" name="on" type="date" defaultValue={today} min={from} max={today} /><Field label="New ticket number" name="ticket" required={false} maxLength={40} autoComplete="off" /></div></Form>;
+  return <Form button="The new ticket is out" action={async (v) => { await send(path, { do: "reissued", on: v.on, ticket: v.ticket }, "PATCH"); router.refresh(); }}><div className="grid2"><Field label="Issued on" name="on" type="date" defaultValue={today} min={first(from, today)} max={today} /><Field label="New ticket number" name="ticket" required={false} maxLength={40} autoComplete="off" /></div></Form>;
 }
 export function MemoForm({ path, today, from, currency }: { path: string; today: string; from: string; currency: string }) {
   const router = useRouter(), [on, setOn] = useState(false);
   if (!on) return <p><button type="button" onClick={() => setOn(true)}>A debit memo came</button></p>;
   return (
     <Form button="Save the debit memo" action={async (v) => { const n = toMinor(v.amount.trim(), currency); if (n === null) throw new Error("Write the amount of the memo as a number."); await send(path, { do: "memo", on: v.on, number: v.number, amount: n, why: v.why }, "PATCH"); router.refresh(); }}>
-      <div className="grid2"><Field label="Memo number" name="number" maxLength={60} autoComplete="off" /><Field label={`Amount in ${currency}`} name="amount" inputMode="decimal" /><Field label="Date of the memo" name="on" type="date" defaultValue={today} min={from} max={today} /></div>
+      <div className="grid2"><Field label="Memo number" name="number" maxLength={60} autoComplete="off" /><Field label={`Amount in ${currency}`} name="amount" inputMode="decimal" /><Field label="Date of the memo" name="on" type="date" defaultValue={today} min={first(from, today)} max={today} /></div>
       <Area label="The airline's reason, in its words" name="why" rows={2} max={1000} />
     </Form>
   );
@@ -58,7 +61,7 @@ export function Closing({ path, today, from, disputed, currency, amount }: { pat
   return (
     <Form key={String(disputed)} button="Save" action={async (v) => { const n = how === "paid" ? toMinor(v.amount.trim(), currency) : 0; if (n === null) throw new Error("Write the amount you paid as a number."); await send(path, { do: how, on: v.on, ...(how === "paid" ? { amount: n } : {}) }, "PATCH"); router.refresh(); }}>
       <div className="grid3"><Pick label="What happened?" name="how" options={[...(disputed ? [] : [{ id: "disputed", name: "We sent our answer" }]), { id: "won", name: "The airline took it back" }, { id: "paid", name: "We paid it" }]} value={how} onPick={setHow} />
-        <Field label="On" name="on" type="date" defaultValue={today} min={from} max={today} />{how === "paid" && <Field label={`Paid, in ${currency}`} name="amount" inputMode="decimal" defaultValue={amount} />}</div>
+        <Field label="On" name="on" type="date" defaultValue={today} min={first(from, today)} max={today} />{how === "paid" && <Field label={`Paid, in ${currency}`} name="amount" inputMode="decimal" defaultValue={amount} />}</div>
     </Form>
   );
 }
