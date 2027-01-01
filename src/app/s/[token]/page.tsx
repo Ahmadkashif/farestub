@@ -2,15 +2,16 @@ import type { Metadata } from "next";
 import { FamilyLang, FamilyPick } from "@/client/family";
 import { type Day, weekday } from "@/engine/days";
 import { htmlLang, type Lang, longDay, priceLine, words } from "@/engine/quote";
-import { type ChangeRow, open, stale, today } from "@/product/book";
+import { type ChangeRow, open, stale } from "@/product/book";
 import { SiteHead } from "@/product/shell";
 import { pageShare } from "@/server/page";
+import { today } from "@/server/zone";
 
 export const metadata: Metadata = { title: "Your new dates", robots: "noindex" };
 /** The family's own page: the dates they were offered, in their language. No rule text, no steps, no office notes. */
 export default async function Page({ params }: PageProps<"/s/[token]">) {
   const token = (await params).token, { row, workspaceName } = await pageShare<ChangeRow>("change", token), c = open(row), g: Lang = row.lang, t = (k: keyof typeof words) => words[k][g], q = c.quote, path = `/api/shared/${token}`;
-  const locked = !["quoted", "chosen"].includes(row.status), over = !q || (!locked && (q.until < today() || stale(c)));
+  const locked = !["quoted", "chosen"].includes(row.status), over = !q || (!locked && (q.until < today({ id: row.workspace_id }) || stale(c)));
   const day = (label: string, d: Day) => <p><span className="quiet">{label}</span> <b>{longDay(d, g)}</b></p>, multi = q && q.people > 1;
   return (
     <div lang={htmlLang[g]}><a className="skip" href="#main">{t("skip")}</a><SiteHead quiet /><main id="main" tabIndex={-1}><div className="wrap app family">

@@ -4,6 +4,7 @@ import type { Step } from "../engine/price.ts";
 import { ink, red, sheet } from "../engine/sheet.ts";
 import { Oops } from "../server/errors.ts";
 import type { Scoped } from "../server/scoped.ts";
+import { dayOf } from "../server/zone.ts";
 import { type ChangeRow, type NewDate, type NoteRow, open, type Priced, priceOf, ready, type RuleText } from "./book.ts";
 import { dates } from "./moves.ts";
 import { counted, saying } from "./say.ts";
@@ -15,9 +16,9 @@ export type NoteBody = {
   issued: string; was: string; now: string; used: boolean; noShow: boolean; fare: string; rules: NoteRule[]; answers: { why: string; value: string; by: string; on: string }[];
   groups: { who: string; steps: (Step & { amount: number })[]; each: number; count: number }[]; total: number; back: number; others: { dates: string; result: string }[];
 };
-const ruleOf = (r: RuleText, covers: string): NoteRule => ({
-  covers, signedBy: r.by, signedOn: r.at.slice(0, 10), conditions: r.conditions.map((c) => ({ ...saying(c), quote: c.quote, ...(c.by ? { by: c.by } : {}) })),
-  settled: r.unread.map((u) => ({ quote: u.quote, how: u.settled?.how === "added" ? "Added as a condition" : "Doesn't change this ticket", by: u.settled?.by ?? "", on: (u.settled?.at ?? "").slice(0, 10) })),
+const ruleOf = (r: RuleText, covers: string, day: (at: string) => string): NoteRule => ({
+  covers, signedBy: r.by, signedOn: day(r.at), conditions: r.conditions.map((c) => ({ ...saying(c), quote: c.quote, ...(c.by ? { by: c.by } : {}) })),
+  settled: r.unread.map((u) => ({ quote: u.quote, how: u.settled?.how === "added" ? "Added as a condition" : "Doesn't change this ticket", by: u.settled?.by ?? "", on: day(u.settled?.at ?? "") })),
 });
 const verdict = (p: Priced, cur: string) => (p.state === "stop" ? `Not allowed. ${p.stops[0].why}` : p.state === "ask" ? "Not priced" : p.back ? `${show(p.back, cur)} left over` : show(p.total, cur));
 /** Plain words for the answers people gave, because the question itself may be gone by now. */
@@ -32,13 +33,13 @@ function answerName(k: string) {
 const answerValue = (k: string, v: string) => (k.endsWith("-fee") ? `${v}%` : k.startsWith("which-") ? `Fee number ${+v + 1} in the text` : k.startsWith("tax-") ? "Given back" : ({ yes: "Yes", no: "No", highest: "Only the highest", sum: "Both", add: "Both are charged", higher: "The higher of the two", only: "Only the no-show fee", none: "No extra fee", lost: "It is lost", refund: "It counts toward the fees" }[v] ?? v));
 
 export function bodyOf(row: ChangeRow, o: NewDate, p: Priced, x: { agency: string; sample: boolean; by: string; on: string }): NoteBody {
-  const c = open(row), cur = c.ticket.currency;
+  const c = open(row), cur = c.ticket.currency, day = (at: string) => at && dayOf({ id: row.workspace_id }, at);
   return {
     agency: x.agency, sample: x.sample, number: row.number, family: row.family, route: row.route, ticketNumber: row.ticket_number, madeOn: x.on, madeBy: x.by, currency: cur,
     issued: c.ticket.issued, was: dates(c.ticket), now: dates(o), used: c.ticket.flown, noShow: c.ticket.noShow,
     fare: o.fare === "same" ? "Same fare as on the ticket" : o.rule ? "Another fare, with its own rule below" : `Another fare. Its stay, season and days were checked by ${o.checkedBy}`,
-    rules: [...c.rules.map((r) => ruleOf(r, { both: "Both flights", out: "The way out", back: "The return" }[r.way])), ...(o.fare === "other" && o.rule ? [ruleOf(o.rule, "The new fare")] : [])],
-    answers: Object.entries(c.answers).map(([k, a]) => ({ why: answerName(k), value: answerValue(k, a.value), by: a.by, on: a.at.slice(0, 10) })),
+    rules: [...c.rules.map((r) => ruleOf(r, { both: "Both flights", out: "The way out", back: "The return" }[r.way], day)), ...(o.fare === "other" && o.rule ? [ruleOf(o.rule, "The new fare", day)] : [])],
+    answers: Object.entries(c.answers).map(([k, a]) => ({ why: answerName(k), value: answerValue(k, a.value), by: a.by, on: day(a.at) })),
     groups: p.groups.map((g) => ({ who: counted(g.kind, g.count), steps: g.steps, each: g.each, count: g.count })), total: p.total, back: p.back,
     others: c.options.filter((y) => y.id !== o.id).map((y) => ({ dates: dates(y), result: verdict(priceOf(c, y, x.on), cur) })),
   };
@@ -50,7 +51,7 @@ export function saveNote(ws: { name: string; sample: boolean; data: Scoped }, ro
   const p = priceOf(c, o, on);
   if (!ready(p)) throw new Oops(409, p.state === "stop" ? `This date is not allowed: ${p.stops[0].why}` : p.state === "ask" ? "Answer the open question for this date first." : "Read the fare rule to the end and confirm it first.", "not_ready");
   const version = Math.max(0, ...ws.data.list<NoteRow>("note", { where: { change_id: row.id } }).map((n) => n.version)) + 1;
-  return ws.data.insert<NoteRow>("note", { change_id: row.id, change_number: row.number, version, option_id: o.id, body: bodyOf(row, o, p, { agency: ws.name, sample: ws.sample, by, on: at.toISOString().slice(0, 10) }), by_name: by, created_at: at.toISOString() });
+  return ws.data.insert<NoteRow>("note", { change_id: row.id, change_number: row.number, version, option_id: o.id, body: bodyOf(row, o, p, { agency: ws.name, sample: ws.sample, by, on: dayOf({ id: row.workspace_id }, at) }), by_name: by, created_at: at.toISOString() });
 }
 
 export async function notePdf(b: NoteBody, version: number) {

@@ -146,7 +146,7 @@ test("a finished change keeps its price after the date has passed", async () => 
   await move(p, c.id, { do: "chosen", id: a.id });
   const done = await move(p, c.id, { do: "reissued", on: day(0) });
   // A year later.
-  const later = { ...open(done), row: { ...done, chosen_at: "2020-01-01T00:00:00.000Z" } };
+  const later = { ...open(done), row: { ...done, chosen_on: "2020-01-01" } };
   expect(asOf(later)).toBe("2020-01-01");
   expect(priceOf(open(done), a, asOf(open(done))).total).toBe(15000);
   expect(priceOf(open(done), a, day(400)).state).toBe("stop");

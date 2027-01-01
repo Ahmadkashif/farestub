@@ -10,6 +10,7 @@ import { Move } from "./input.ts";
 import { make } from "./moves.ts";
 import { saveNote } from "./notes.ts";
 import { saveFile } from "../server/files.ts";
+import { dayOf } from "../server/zone.ts";
 
 /** How rule texts write a day: 26AUG27. */
 const gds = (d: Day) => `${d.slice(8)}${months[+d.slice(5, 7) - 1]}${d.slice(2, 4)}`;
@@ -66,7 +67,7 @@ const stories: Story[] = [
 
 /** Fills a sample workspace. Used by "try it with sample data" and by `npm run seed`. */
 export async function seedSample({ id, data }: { id: string; data: Scoped }) {
-  const now = Date.now(), today = new Date(now).toISOString().slice(0, 10), d = (n: number) => addDays(today, n), who = "Sample Owner";
+  const now = Date.now(), first = dayOf({ id }, now), d = (n: number) => addDays(first, n), who = "Sample Owner";
   const say = (at: Date, name: string, ...rest: [string, string]) => { record({ workspaceId: id, userId: null, userName: name }, ...rest); db().prepare("update audit set at = ? where id = (select max(id) from audit)").run(at.toISOString()); };
   for (const s of stories) {
     const m = (t: string) => toMinor(t, s.currency)!, taxes = (t: string): Tax[] => [...t.matchAll(/([A-Z0-9]{2}) ([\d.]+)/g)].map((x) => ({ code: x[1], amount: m(x[2]) }));
@@ -89,9 +90,9 @@ export async function seedSample({ id, data }: { id: string; data: Scoped }) {
       return made;
     });
     for (const [key, value] of Object.entries(s.answers ?? {})) go({ do: "answer", key, value });
-    if (s.quote) go({ do: "quote", until: addDays(at().toISOString().slice(0, 10), 5), ids: s.quote.map((i) => ids[i]) });
+    if (s.quote) go({ do: "quote", until: addDays(dayOf({ id }, at()), 5), ids: s.quote.map((i) => ids[i]) });
     if (s.chosen !== undefined) go({ do: "chosen", id: ids[s.chosen] });
-    if (s.note) { const n = saveNote({ name: "Sample workspace", sample: true, data }, row, ids[s.chosen!], who, at().toISOString().slice(0, 10), at()); say(at(), who, "note.saved", `${title(row)}, note ${n.version}`); }
+    if (s.note) { const n = saveNote({ name: "Sample workspace", sample: true, data }, row, ids[s.chosen!], who, dayOf({ id }, at()), at()); say(at(), who, "note.saved", `${title(row)}, note ${n.version}`); }
     if (s.dropped) go({ do: "dropped" });
     if (s.after) {
       const a = s.after; go({ do: "reissued", on: d(-a.reissued), ticket: `${s.ticket.slice(0, -4)}9${s.ticket.slice(-3)}` }, a.reissued);
