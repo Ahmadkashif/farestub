@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { pretty } from "../engine/days.ts";
+import { addDays, pretty } from "../engine/days.ts";
 import { show } from "../engine/money.ts";
 import type { Ticket } from "../engine/price.ts";
 import type { Quote } from "../engine/quote.ts";
@@ -31,7 +31,8 @@ export function make(row: ChangeRow, m: Move, by: string, now = new Date()): Don
   const fits = (d: { groups: unknown[]; back: string | null }) => { if (d.groups.length !== c.ticket.groups.length) throw new Oops(400, "Enter the new fare and taxes for each kind of passenger."); if (!d.back !== !c.ticket.back) throw new Oops(400, c.ticket.back ? "This is a round trip. Give both dates." : "This is a one-way ticket. Leave the return empty."); };
   const step = (to: Status, from: Status[], say: string) => { if (!from.includes(row.status)) throw new Oops(409, say, "order"); return to; };
   const after = (x: object) => j({ ...c.after, ...x });
-  const past = (d: string, from: string | undefined, what: string) => { if (d > day) throw new Oops(400, "That day is still to come."); if (from && d < from) throw new Oops(400, `That is before ${what} on ${pretty(from)}.`); };
+  // After a move to a zone further west, the step before it can be tomorrow here. Today is then taken. Further ahead it was typed in, and the order holds.
+  const past = (d: string, from: string | undefined, what: string) => { if (d > day) throw new Oops(400, "That day is still to come."); if (from && d < from && !(d === day && from <= addDays(day, 1))) throw new Oops(400, `That is before ${what} on ${pretty(from)}.`); };
 
   switch (m.do) {
     case "about": {
