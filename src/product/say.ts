@@ -8,6 +8,7 @@ const wayOf: Record<Way, string> = { out: "on the way out", back: "on the return
 const dayName: Record<string, string> = { SUN: "Sunday", MON: "Monday", TUE: "Tuesday", WED: "Wednesday", THU: "Thursday", FRI: "Friday", SAT: "Saturday" };
 export const nameOfDay = (n: number) => dayName[weekdays[n]];
 const stay = (s: Stay) => (s.unit === "weekday" ? `the first ${nameOfDay(s.n)} after ${s.from}` : `${s.n} ${s.unit}${s.n === 1 ? "" : "s"} after ${s.from}`);
+const periods = (rs: { from: string; to: string }[]) => rs.map((r) => (r.from === r.to ? pretty(r.from) : `${pretty(r.from)} to ${pretty(r.to)}`)).join(", ");
 export function saying(c: Say): { name: string; text: string } {
   const money = (f: { amount: number; currency: string }[]) => (f.length ? f.map((m) => show(m.amount, m.currency)).join(" or ") : "free");
   switch (c.kind) {
@@ -20,8 +21,8 @@ export function saying(c: Say): { name: string; text: string } {
     case "reprice": return { name: "Which fares to use", text: `${c.fares === "today" ? "Today's fares" : "The fares of the day of issue"}${c.when === "any" ? "" : `, ${whenOf[c.when]}`}` };
     case "min": return { name: "Minimum stay", text: c.stay.map(stay).join(", and ") };
     case "max": return { name: "Maximum stay", text: stay(c.stay) };
-    case "season": return { name: "Season", text: `${c.ranges.map((r) => `${pretty(r.from)} to ${pretty(r.to)}`).join(", ")} ${wayOf[c.way]}` };
-    case "blackout": return { name: "Blackout", text: `No travel ${c.ranges.map((r) => `${pretty(r.from)} to ${pretty(r.to)}`).join(", ")}${c.way === "both" ? "" : ` ${wayOf[c.way]}`}` };
+    case "season": return { name: "Season", text: `${periods(c.ranges)} ${wayOf[c.way]}` };
+    case "blackout": return { name: "Blackout", text: `No travel ${periods(c.ranges)}${c.way === "both" ? "" : ` ${wayOf[c.way]}`}` };
     case "days": return { name: "Days of the week", text: `${c.days.map(nameOfDay).join(", ")} ${wayOf[c.way]}` };
     case "travel": return { name: "Travel dates", text: [c.from && `from ${pretty(c.from)}`, c.until && `until ${pretty(c.until)}`].filter(Boolean).join(" ") };
     case "validity": return { name: "Ticket life", text: `${c.months} months` };

@@ -361,7 +361,7 @@ const kinds: [string, (f: ReturnType<Page["locator"]>) => Promise<unknown>, stri
   ["Passenger pays the fare difference", async () => {}, "The passenger pays it"],
   ["Fee for every change", async () => {}, "The fee is charged each time"],
 ];
-test("every kind of condition can be written by hand and corrected", async ({ page }) => {
+test("every kind of condition can be written by hand and corrected, and an unread sentence is settled", async ({ page }) => {
   test.setTimeout(150_000);
   // In the sample, because ten accounts in ten minutes is the most one address may make.
   await page.goto("/"); await page.getByRole("button", { name: "Try it with sample data" }).click(); await page.waitForURL("**/app"); await start(page);
@@ -383,6 +383,22 @@ test("every kind of condition can be written by hand and corrected", async ({ pa
   await page.getByRole("button", { name: /^Correct No-show, USD 250/ }).click();
   await page.locator(".condition-form").getByLabel("Fee", { exact: true }).fill("USD 260"); await page.getByRole("button", { name: "Save the correction" }).click();
   await expect(page.getByText("USD 260.00", { exact: true }).first()).toBeVisible();
+  // Weekdays together with a month or dates come back as one sentence.
+  await start(page);
+  const a = "INBOUND - TRAVEL IS NOT PERMITTED ON FRIDAYS AND SUNDAYS IN DECEMBER", b = "TRAVEL IS NOT PERMITTED ON FRIDAYS FROM 01DEC27 THROUGH 31DEC27";
+  await readRule(page, `DAY/TIME\n  ${a}.\nBLACKOUT DATES\n  ${b}.\nPENALTIES\n  CHANGES\n    ANY TIME\n      CHARGE USD 150.00 FOR REISSUE.\n`);
+  await expect(page.getByRole("heading", { name: "We could not read these sentences. You decide." })).toBeVisible();
+  await expect(page.locator(".unread mark")).toHaveText([a, b]);
+  for (const name of ["Days of the week", "Blackout"]) await expect(page.locator(".rulecard").getByRole("heading", { name, exact: true })).toHaveCount(0);
+  await addDate(page, 40);
+  await expect(page.getByText("Not final. Confirm the fare rule first.")).toBeVisible();
+  await checkPage(page);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/back-${page.viewportSize()!.width}.png`, fullPage: true });
+  await page.getByRole("button", { name: "Doesn't change this ticket" }).first().click();
+  await expect(page.getByRole("heading", { name: "We could not read this sentence. You decide." })).toBeVisible();
+  await page.getByRole("button", { name: "Doesn't change this ticket" }).click();
+  await confirm(page);
+  await expect(page.getByText("Not final. Confirm the fare rule first.")).toHaveCount(0);
 });
 
 test("try the sample without an account", async ({ page }) => {

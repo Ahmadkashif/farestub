@@ -72,6 +72,22 @@ test("nothing is quoted before every sentence is settled and the rule is signed"
   expect(rules(c)[0]).toMatchObject({ by: "", conditions: [{ kind: "change" }, { kind: "noshow" }] });
 });
 
+test("weekdays in one month: the whole sentence waits for a person, and no price is final before that", async () => {
+  const p = await signUp(), { change } = await p.ok<{ change: ChangeRow }>("POST", "/api/changes", newChange()), words = "INBOUND - TRAVEL IS NOT PERMITTED ON FRIDAYS AND SUNDAYS IN DECEMBER";
+  let c = await move(p, change.id, { do: "rule-add", text: `DAY/TIME\n  ${words}.\n${rule}` });
+  const r = rules(c)[0];
+  expect(r.conditions.filter((x) => x.kind === "days")).toEqual([]);
+  expect(r.unread).toMatchObject([{ quote: words, about: "days" }]);
+  c = await move(p, c.id, { do: "date-add", date: same(40) });
+  const at = open(c), final = () => priceOf(open(c), open(c).options[0]).firm, quote = { do: "quote", until: day(3), ids: [dates(c)[0].id] };
+  expect([at.options.length, final(), (await say(p, c.id, quote))[0]]).toEqual([1, false, 409]);
+  expect(await say(p, c.id, { do: "sign", rule: r.id })).toEqual([409, "Settle the last sentence first."]);
+  await move(p, c.id, { do: "settle", rule: r.id, id: r.unread[0].id, how: "none" });
+  c = await move(p, c.id, { do: "sign", rule: r.id });
+  expect(final()).toBe(true);
+  expect((await move(p, c.id, quote)).status).toBe("quoted");
+});
+
 test("dates that are not allowed, or still have a question, can't be quoted", async () => {
   const p = await signUp();
   let c = await priced(p);
