@@ -1,4 +1,4 @@
-import { type Day, dayText, type Range, readDay, weekdays } from "./days.ts";
+import { type Day, dayText, months, type Range, readDay, weekdays } from "./days.ts";
 import { currencies, type Money, toMinor } from "./money.ts";
 
 export type When = "before" | "after" | "any";
@@ -58,17 +58,39 @@ function span(n: string, unit: string): Pick<Stay, "n" | "unit"> {
   return u === "H" ? { n: x, unit: "hour" } : u === "D" ? { n: x, unit: "day" } : u === "W" ? { n: x * 7, unit: "day" } : u === "Y" ? { n: x * 12, unit: "month" } : { n: x, unit: "month" };
 }
 const wayOf = (s: string): Way => (/IN EACH DIRECTION|(OUTBOUND|INBOUND)( AND | OR |\/)(INBOUND|OUTBOUND)|BOTH (WAYS|DIRECTIONS)/.test(s) ? "both" : /\bINBOUND|\bRETURN\b/.test(s) ? "back" : /\bOUTBOUND/.test(s) ? "out" : /\bEACH\b.*\bSECTOR/.test(s) ? "both" : /FIRST (INTERNATIONAL |TRANSATLANTIC )?SECTOR|DATE OF ORIGIN|COMMENC/.test(s) ? "out" : "unsaid");
-const rangeRe = new RegExp(String.raw`(${dayText}) ?(?:THROUGH|THRU|TO|UNTIL|TILL|AND|-) ?(${dayText})`, "g");
+// "Between A and B" is a period. "On A and B" is two single days. Any other "A and B" goes to a person.
+const rangeRe = new RegExp(String.raw`(${dayText}) ?(?:THROUGH|THRU|TO|UNTIL|TILL|-|(?<=\bBETWEEN \1 ?)AND) ?(${dayText})`, "g");
+const twoRe = new RegExp(String.raw`\bON (${dayText}) AND (${dayText})(?![\dA-Z])(?! ?(?:THROUGH|THRU|TO|UNTIL|TILL|-))`), pairRe = new RegExp(`${dayText} ?AND ?${dayText}`);
 function ranges(s: string): Range[] {
+  const two = twoRe.exec(s)?.slice(1).map(readDay);
+  if (two) return two[0] && two[1] && two[0].length === two[1].length ? two.map((d) => ({ from: d!, to: d! })) : [];
   return [...s.matchAll(rangeRe)].flatMap((m) => {
     const from = readDay(m[1]), to = readDay(m[2]);
     return from && to ? [{ from: from.length === 10 && to.length === 5 ? from.slice(5) : from, to }] : [];
   });
 }
 
+// A weekday or a month as rules write them: FRI, FRIDAY, FRIDAYS. "May" is a month only after a word like "in".
+const dayWord = `\\b(${weekdays.join("|")})(?:S|RS?|NES|UR)?(?:DAYS?)?\\b`;
+const monthWord = String.raw`\b(?:JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|JUNE?|JULY?|AUG(?:UST)?|SEPT?(?:EMBER)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)\b|(?<=\b(?:IN|DURING|OF|AND|OR|TO|THROUGH|THRU|UNTIL) )MAY\b`;
+const limit = new RegExp(`${dayText}|${dayWord}|${monthWord}|\\b(?:IF|EXCEPT|UNLESS)\\b`);
+/** Words that set no condition of their own. */
+const plain = new Set("TRAVEL IS ARE BE WILL MUST THE A ON FROM FOR BETWEEN AND OR FLIGHT FLIGHTS DEPARTURE DEPARTURES DEPARTING COMMENCE COMMENCES COMMENCING PERMITTED ALLOWED VALID ONLY EVERY DATE DATES DAY DAYS BLACKOUT BLACKOUTS EMBARGO SEASON INCLUSIVE APPLY APPLIES OUTBOUND INBOUND RETURN".split(" "));
+/** Words that say "not allowed". "No later than" is no refusal, and "no restrictions" is the opposite of one. */
+const refused = /\bNOT\b|\bNO\b(?! (?:LATER|EARLIER)\b)|PROHIBITED|FORBIDDEN|EMBARGO|BLACK ?OUT/, refusedAll = /\bNOT (?:PERMITTED|ALLOWED|VALID)|PROHIBITED|FORBIDDEN|\bNO (?:[A-Z]+ )?(?:TRAVEL|DEPARTURES?|FLIGHTS?)\b(?!.*RESTRICTION)/;
+const refuse = /\bNOT (PERMITTED|ALLOWED|VALID)\b/;
+/** True when nothing is left of a date sentence after the parts we used. One unused condition, and the whole sentence goes to a person. */
+function whole(s: string, used: RegExp, shut: boolean): boolean {
+  if (/\bOUTBOUND\b/.test(s) && /\b(INBOUND|RETURN)\b/.test(s) && wayOf(s) !== "both") return false;
+  let rest = s.replace(/^ORIGINATING [A-Z ]+? - /, (m) => (limit.test(m) ? m : "")).replace(used, " ").replace(/\bIN EACH DIRECTION\b|\bBOTH (WAYS|DIRECTIONS)\b|\bEACH ([A-Z]+ )?SECTOR\b|\bFIRST (INTERNATIONAL |TRANSATLANTIC )?SECTOR\b|\bDATE OF ORIGIN\b/g, " ");
+  // "Permitted ... not permitted ..." in one sentence says two things.
+  if (shut) { rest = rest.replace(refuse, " ").replace(/\bNO TRAVEL\b/, " "); if (/\b(PERMITTED|ALLOWED|VALID)\b/.test(rest)) return false; }
+  return (rest.match(/[A-Z0-9]+/g) ?? []).every((w) => plain.has(w));
+}
+
 /** What one sentence says. An empty list means we couldn't read it. */
 function hear(s: string, topic: Topic, when: When): Say[] {
-  const out: Say[] = [];
+  const out: Say[] = [], none = (of: "season" | "blackout" | "days" | "travel"): Say[] => (limit.test(s) || refusedAll.test(s) ? [] : [{ kind: "none", of }]);
   if (topic === "min" || topic === "max") {
     if (/\bNO (MINIMUM|MAXIMUM|MIN|MAX)|\b(NONE|NIL|NO RESTRICTIONS?|NOT REQUIRED|N\/A)\b/.test(s)) return [{ kind: "none", of: topic }];
     const from = /ARRIVAL/.test(s) ? "arrival" : "departure", first = /THE FIRST (SUN|MON|TUE|WED|THU|FRI|SAT)/.exec(s), m = new RegExp(count).exec(s);
@@ -79,25 +101,31 @@ function hear(s: string, topic: Topic, when: When): Say[] {
     return m && !first ? [{ kind: "max", stay: { ...span(m[1], m[2]), from } }] : [];
   }
   if (topic === "season" || topic === "blackout") {
-    if (/\bNO (BLACK ?OUT|SEASON)|\b(NONE|NIL)\b|NO .*RESTRICTIONS|ALL YEAR/.test(s)) return [{ kind: "none", of: topic }];
-    if (/SEASON IS BASED ON DATE OF ORIGIN/.test(s)) return [{ kind: "season", ranges: [], way: "out" }];
+    if (/\bNO (BLACK ?OUT|SEASON)|\b(NONE|NIL)\b|NO .*RESTRICTIONS|ALL YEAR/.test(s)) return none(topic);
+    if (/SEASON IS BASED ON DATE OF ORIGIN/.test(s) && !limit.test(s)) return [{ kind: "season", ranges: [], way: "out" }];
     const r = ranges(s);
     if (!r.length || /\b(IF|EXCEPT|UNLESS)\b/.test(s)) return [];
     const shut = /NOT (PERMITTED|ALLOWED|VALID)|NO TRAVEL|EMBARGO/.test(s);
+    const two = twoRe.test(s), used = two ? twoRe : rangeRe;
+    if ((!two && r.length !== s.match(rangeRe)?.length) || !whole(s, used, shut || topic === "blackout")) return [];
     return [{ kind: topic === "blackout" || shut ? "blackout" : "season", ranges: r, way: topic === "blackout" && wayOf(s) === "unsaid" ? "both" : wayOf(s) }];
   }
   if (topic === "days") {
-    if (/NO DAY|\bNONE\b|NO .*RESTRICTIONS|ANY DAY|DAILY/.test(s)) return [{ kind: "none", of: "days" }];
-    const d = "(SUN|MON|TUE|WED|THU|FRI|SAT)[A-Z]*", through = new RegExp(`${d} (?:THROUGH|THRU|TO|-) ?${d}`).exec(s), days = new Set<number>();
+    if (/NO DAY|\bNONE\b|NO .*RESTRICTIONS|ANY DAY|DAILY/.test(s)) return none("days");
+    const span = `${dayWord} ?(?:THROUGH|THRU|TO|-) ?${dayWord}`, through = new RegExp(span).exec(s), days = new Set<number>();
     if (/\b(IF|EXCEPT|UNLESS|\d{3,4} ?(AM|PM)?)\b/.test(s)) return [];
     if (through) for (let a = weekdays.indexOf(through[1]), b = weekdays.indexOf(through[2]); ; a = (a + 1) % 7) { days.add(a); if (a === b) break; }
-    else for (const m of s.matchAll(new RegExp(`\\b${d}\\b`, "g"))) days.add(weekdays.indexOf(m[1]));
-    const all = [...days].sort(), shut = /NOT (PERMITTED|ALLOWED|VALID)/.test(s);
+    else for (const m of s.matchAll(new RegExp(dayWord, "g"))) days.add(weekdays.indexOf(m[1]));
+    const all = [...days].sort(), shut = refuse.test(s);
+    if (!whole(s, new RegExp(through ? span : dayWord, through ? "" : "g"), shut)) return [];
     return all.length ? [{ kind: "days", days: shut ? [0, 1, 2, 3, 4, 5, 6].filter((x) => !days.has(x)) : all, way: wayOf(s) }] : [];
   }
   if (topic === "travel") {
     const d = [...s.matchAll(new RegExp(dayText, "g"))].map((m) => readDay(m[0])).filter((x): x is string => x?.length === 10);
-    if (/NO TRAVEL.*RESTRICTIONS/.test(s)) return [{ kind: "none", of: "travel" }];
+    if (/NO TRAVEL.*RESTRICTIONS/.test(s)) return none("travel");
+    if (refused.test(s) || (pairRe.test(s) && !new RegExp(rangeRe.source).test(s))) return [];
+    // A weekday or a month beside the dates is a condition of its own.
+    if (new RegExp(`${dayWord}|${monthWord}`).test(s.replace(new RegExp(dayText, "g"), " "))) return [];
     if (/\b(IF|EXCEPT|UNLESS)\b/.test(s) || !d.length) return [];
     if (/ON\/AFTER.*ON\/BEFORE/.test(s) && d.length === 2) return [{ kind: "travel", from: d[0], until: d[1] }];
     if (d.length === 1 && /COMPLETED|ON\/BEFORE|NO LATER|UNTIL| BY /.test(s)) return [{ kind: "travel", until: d[0] }];
@@ -153,12 +181,19 @@ function hear(s: string, topic: Topic, when: When): Say[] {
 const chatter = /^[\d\W]*$|^\W*TICKET VALIDITY\W*$|^\[.*OMITTED\]$|^(NOTE|TEXT BELOW|END|OR|AND|AND\/OR|PROVIDED|PAGE|GENERAL RULE)?\W*$|NOT VALIDATED FOR AUTOPRICING|^\W*PAGE \d|GENERAL RULE FOLLOWS|^REFER TO REFUND/;
 type Piece = { quote: string; text: string; broke: boolean };
 
+/** A sentence about dates that runs on over the line: "not permitted on Fridays" and then "in December". */
+const joins = "IN|ON|FROM|THROUGH|THRU|TO|UNTIL|AND|OR|DURING|BETWEEN|EXCEPT|UNLESS|IF";
+const runsOn = (a: string, b: string) => !!a.trim() && !/[.;]\s*$/.test(a) && limit.test(b.toUpperCase()) && (new RegExp(`(\\b(${joins})|[,/])\\s*$`, "i").test(a) || new RegExp(`^\\s*(${joins})\\b`, "i").test(b));
+
+/** The point in "FRI. AND SUN. IN DEC" ends no sentence. */
+const shortDot = new RegExp(`\\b((?:${[...weekdays, ...months].join("|")})[A-Z]{0,2})\\.(?=\\s+(?:${joins})\\b)`, "gi");
+
 /** Splits the pasted text into sentences and keeps the exact words of each. */
 function pieces(lines: string[], wrapped: boolean): Piece[] {
-  const src = lines.join("\n"), out: Piece[] = [];
+  const src = lines.join("\n").replace(shortDot, "$1\u2024"), out: Piece[] = [];
   const cut = wrapped ? /\.(?=\s|$)|[-.*]{4,}|\bNOTE\s*-|\n\s*\n|\n[ \t]*-+[ \t]*(?=\n|$)|(?<=\n)\s*(?=(?:OUTBOUND|INBOUND)\s+-)|(?<=\n)(?=[ \t]*(?:CHANGES\/CANCELLATIONS|CANCELLATIONS|CHANGES|BEFORE DEPARTURE|AFTER DEPARTURE|ANY ?TIME)[ \t]*(?:\n|$))/g : /\n|;|\.(?=\s|$)|[-.*]{4,}/g;
   let at = 0, broke = true;
-  const push = (end: number, next: boolean) => { const q = src.slice(at, end).trim(); if (q) out.push({ quote: q.replace(/\s*\n\s*/g, "\n"), text: tidy(q), broke }); broke = next; };
+  const push = (end: number, next: boolean) => { const q = src.slice(at, end).replaceAll("\u2024", ".").trim(); if (q) out.push({ quote: q.replace(/\s*\n\s*/g, "\n"), text: tidy(q), broke }); broke = next; };
   for (const m of src.matchAll(cut)) { push(m.index, /[-.*]{4,}|\n[ \t]*-/.test(m[0])); at = m.index + m[0].length; }
   push(src.length, false);
   return out;
@@ -177,7 +212,9 @@ export function readRules(text: string): Reading {
     const word = hit?.[0].exec(up)?.[0] ?? "", rest = l.slice(word.length);
     const heading = hit && (!rest.trim() || /^ ?[:=/-]/.test(rest) || (wrapped ? !/^ (REQUIREMENTS?|RULES|IS|ARE|PERMITTED|NOT|DATES|APPL|IN|AT|AND|OR)\b/i.test(rest) && l === up && /^ {2,}/.test(rest) : hit[1] !== "other"));
     if (heading && hit) { const first = rest.replace(/^[\s:=-]+/, ""); blocks.push({ topic: hit[1], name: word, lines: [first], lead: wrapped || !first ? "" : l.slice(0, l.length - first.length) }); if (!wrapped && rest.replace(/^[\s:=-]+/, "")) blocks.push({ topic: "change", name: "", lines: [] }); continue; }
-    blocks.at(-1)!.lines.push(raw.replace(/^>+ ?/, ""));
+    const line = raw.replace(/^>+ ?/, ""), last = blocks.at(-1)!, b = !last.name && !last.lines.length && blocks.at(-2)?.lead ? blocks.at(-2)! : last;
+    if (!wrapped && (b.topic === "days" || b.topic === "season" || b.topic === "blackout") && runsOn(b.lines.at(-1) ?? "", line)) { b.lines.push(`${b.lines.pop()!.trimEnd()} ${line.trim()}`); continue; }
+    last.lines.push(line);
   }
   let n = 0;
   const add = (s: Say, quote: string) => {

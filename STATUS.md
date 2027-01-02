@@ -1,9 +1,9 @@
 # Status
 
-Farestub, first version. Checked December 31, 2026. Port 5237.
+Farestub, first version. Checked January 2, 2027. Port 5237.
 
 ## Tests
-- Unit and API: 105 passed, 13 files.
+- Unit and API: 144 passed, 19 files.
 - Browser: 20 passed, 10 journeys on laptop and phone.
 - `npm audit`: 0 known problems.
 
@@ -12,7 +12,7 @@ Farestub, first version. Checked December 31, 2026. Port 5237.
 |---|---|---|---|
 | 1 | Sign-up to a sent quote and a saved note without help | Met | `tests/e2e/journey.spec.ts`, laptop and 360 px |
 | 2 | Both styles of rule text, with the exact words | Met | `tests/unit/engine/read.test.ts`, browser test with both |
-| 3 | No sentence about these subjects is dropped in silence | Met for the texts we have | `read.test.ts`, and the count of sentences handed back on the method page |
+| 3 | No sentence about these subjects is dropped in silence | Met for the texts we have | `read.test.ts`, `whole-sentence.test.ts`, and the count of sentences handed back on the method page |
 | 4 | Measured on real texts beside the simple way, one kept unread | Met | `npm run eval:real`, `README.md`. First try 10 of 11 facts, 47 of 47 after fixes |
 | 5 | 40 tickets worked by hand | Met | `npm run eval`: 40 of 40. The quick sum gets 11 |
 | 6 | A date that breaks a rule is stopped, with the words | Met | `tests/unit/engine/price.test.ts`, browser test |
@@ -28,6 +28,13 @@ The 40 changes and the program have the same author. They show that the sum foll
 ## Check before launch
 - **A working ticketing agent** compares ten rules from their own system with what Farestub reads. This is the most useful check, because we had only nine real texts.
 - **Spanish, French, Portuguese and Tagalog.** We wrote them. A native speaker must read each in `src/engine/quote.ts`.
+
+## Changed on January 2, 2027
+A sentence about weekdays, seasons, blackouts or travel dates now counts as read only when every condition in it was used. Before, "not permitted on Fridays in December" was read as no Fridays all year. Now the whole sentence comes back with "We could not read this sentence. You decide.", and no quote goes out until someone settles it. "MON-THU" without spaces is read as Monday to Thursday. "On 24DEC27 and 31DEC27" is two single days, not a period. Travel that is not permitted is never read as the allowed period. The figures on real texts and on the 40 tickets did not change.
+
+## Known limits
+- A rule pasted before this change keeps its old reading until it is pasted again.
+- "Write down what it says" has no way to enter weekdays within a period, such as Fridays in December. The agent settles such a sentence by hand.
 
 ## Not proven
 - We didn't try it beside a reservation system. The agent brings the fare, the taxes and the seats.
